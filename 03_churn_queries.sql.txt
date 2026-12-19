@@ -1,0 +1,25 @@
+-- 03. Анализ оттока (Churn) за 7 дней
+-- Таблицы: uplift_train (client_id, treatment_flg), purchases_agg (client_id, last_purchase)
+-- Примечание: история покупок охватывает ~12 дней, поэтому порог 90 дней даёт 0% — использован порог 7 дней
+
+WITH params AS (
+    -- Дата отсчёта — последняя покупка в базе
+    SELECT MAX(last_purchase) AS max_date FROM purchases_agg
+)
+-- Churn по группам treatment_flg: нет покупки или последняя покупка > 7 дней назад
+SELECT
+    u.treatment_flg,
+    COUNT(*) AS total_clients,
+    SUM(CASE
+        WHEN p.last_purchase IS NULL THEN 1
+        WHEN julianday((SELECT max_date FROM params)) - julianday(p.last_purchase) > 7 THEN 1
+        ELSE 0
+    END) AS churned_7d,
+    ROUND(100.0 * SUM(CASE
+        WHEN p.last_purchase IS NULL THEN 1
+        WHEN julianday((SELECT max_date FROM params)) - julianday(p.last_purchase) > 7 THEN 1
+        ELSE 0
+    END) / COUNT(*), 2) AS churn_7d_pct
+FROM uplift_train u
+LEFT JOIN purchases_agg p ON u.client_id = p.client_id
+GROUP BY u.treatment_flg;

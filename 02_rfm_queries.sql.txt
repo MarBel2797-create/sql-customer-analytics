@@ -1,0 +1,37 @@
+-- 02. RFM-сегментация клиентов
+-- Таблица: purchases_agg (client_id, last_purchase, frequency, monetary)
+
+WITH params AS (
+    -- Дата отсчёта — последняя покупка в базе
+    SELECT MAX(last_purchase) AS max_date FROM purchases_agg
+),
+rfm_base AS (
+    -- Recency в днях, Frequency, Monetary по каждому клиенту
+    SELECT client_id, frequency, monetary,
+           CAST(julianday((SELECT max_date FROM params)) - julianday(last_purchase) AS INTEGER) AS recency_days
+    FROM purchases_agg
+),
+rfm_scores AS (
+    -- Баллы 1–5 через NTILE(5): меньше дней = выше балл R, больше частота/сумма = выше F/M
+    SELECT *,
+           NTILE(5) OVER (ORDER BY recency_days DESC) AS r_score,
+           NTILE(5) OVER (ORDER BY frequency ASC) AS f_score,
+           NTILE(5) OVER (ORDER BY monetary ASC) AS m_score
+    FROM rfm_base
+)
+-- Распределение клиентов по сегментам
+SELECT
+    CASE
+        WHEN r_score >= 4 AND f_score >= 4 AND m_score >= 4 THEN 'Champions'
+        WHEN r_score >= 3 AND f_score >= 3 AND m_score >= 3 THEN 'Loyal'
+        WHEN r_score <= 2 AND f_score >= 3 THEN 'At Risk'
+        WHEN r_score <= 2 AND f_score <= 2 THEN 'Lost'
+        ELSE 'Others'
+    END AS segment,
+    COUNT(*) AS clients,
+    ROUND(AVG(recency_days), 1) AS avg_recency_days,
+    ROUND(AVG(frequency), 1) AS avg_frequency,
+    ROUND(AVG(monetary), 1) AS avg_monetary
+FROM rfm_scores
+GROUP BY segment
+ORDER BY clients DESC;

@@ -1,0 +1,75 @@
+-- 01. Воронка и эффект маркетинговой кампании (X5 RetailHero)
+-- Таблицы: uplift_train (treatment_flg, target), clients (gender, age)
+
+-- 1. Общая конверсия: treatment vs control
+SELECT
+    treatment_flg,
+    COUNT(*) AS clients,
+    SUM(target) AS bought,
+    ROUND(100.0 * SUM(target) / COUNT(*), 2) AS conversion_pct
+FROM uplift_train
+GROUP BY treatment_flg;
+
+
+-- 2. Конверсия и доля клиентов по полу (в рамках кампании)
+SELECT
+    c.gender,
+    COUNT(*) AS total_clients,
+    ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 2) AS share_in_campaign_pct,
+    SUM(CASE WHEN u.treatment_flg = 1 THEN 1 ELSE 0 END) AS promo_clients,
+    ROUND(
+        100.0 * SUM(CASE WHEN u.treatment_flg = 1 AND u.target = 1 THEN 1 ELSE 0 END)
+        / NULLIF(SUM(CASE WHEN u.treatment_flg = 1 THEN 1 ELSE 0 END), 0),
+        2
+    ) AS promo_conv_pct
+FROM uplift_train u
+JOIN clients c ON u.client_id = c.client_id
+GROUP BY c.gender
+ORDER BY promo_conv_pct DESC;
+
+
+-- 3. Конверсия по возрастным группам (в промо-группе)
+SELECT
+    CASE
+        WHEN c.age < 25 THEN '18-24'
+        WHEN c.age BETWEEN 25 AND 34 THEN '25-34'
+        WHEN c.age BETWEEN 35 AND 44 THEN '35-44'
+        WHEN c.age BETWEEN 45 AND 54 THEN '45-54'
+        WHEN c.age >= 55 THEN '55+'
+        ELSE 'unknown'
+    END AS age_group,
+    COUNT(*) AS clients,
+    SUM(CASE WHEN u.treatment_flg = 1 THEN 1 ELSE 0 END) AS got_promo,
+    SUM(CASE WHEN u.treatment_flg = 1 AND u.target = 1 THEN 1 ELSE 0 END) AS bought_promo,
+    ROUND(
+        100.0 * SUM(CASE WHEN u.treatment_flg = 1 AND u.target = 1 THEN 1 ELSE 0 END)
+        / NULLIF(SUM(CASE WHEN u.treatment_flg = 1 THEN 1 ELSE 0 END), 0),
+        2
+    ) AS conv_pct
+FROM uplift_train u
+JOIN clients c ON u.client_id = c.client_id
+GROUP BY age_group
+ORDER BY conv_pct DESC;
+
+
+-- 4. Чистый uplift по возрасту: разница treatment и control
+SELECT
+    CASE
+        WHEN c.age < 25 THEN '18-24'
+        WHEN c.age BETWEEN 25 AND 34 THEN '25-34'
+        WHEN c.age BETWEEN 35 AND 44 THEN '35-44'
+        WHEN c.age BETWEEN 45 AND 54 THEN '45-54'
+        WHEN c.age >= 55 THEN '55+'
+        ELSE 'unknown'
+    END AS age_group,
+    ROUND(100.0 * AVG(CASE WHEN u.treatment_flg = 0 THEN u.target END), 2) AS control_conv_pct,
+    ROUND(100.0 * AVG(CASE WHEN u.treatment_flg = 1 THEN u.target END), 2) AS treatment_conv_pct,
+    ROUND(
+        100.0 * AVG(CASE WHEN u.treatment_flg = 1 THEN u.target END)
+        - 100.0 * AVG(CASE WHEN u.treatment_flg = 0 THEN u.target END),
+        2
+    ) AS uplift_pp
+FROM uplift_train u
+JOIN clients c ON u.client_id = c.client_id
+GROUP BY age_group
+ORDER BY uplift_pp DESC;
