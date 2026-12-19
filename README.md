@@ -34,6 +34,6 @@
 - Короткий горизонт истории покупок ограничивает длинные окна churn/retention.
 
 ## Визуализация
-![Uplift по возрасту](visuals/01_funnel_age.png)
-![RFM-сегменты](visuals/02_rfm_segments.png)
-![Churn 7d](visuals/03_churn_7d.png)
+![Uplift по возрасту](01_funnel_age.png)
+![RFM-сегменты](02_rfm_segments.png)
+![Churn 7d](03_churn_7d.png)
